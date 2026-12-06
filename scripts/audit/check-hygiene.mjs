@@ -21,6 +21,7 @@ const LINE_BUDGET_FILES = [
   'src/pages/fa/about.astro',
   'scripts/generate-brand-assets.mjs',
   'scripts/audit-seo.mjs',
+  'scripts/audit/audited-pages.mjs',
   'scripts/audit/check-assets.mjs',
   'scripts/audit/check-pages.mjs',
   'scripts/audit/check-hygiene.mjs',
