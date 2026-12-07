@@ -14,7 +14,7 @@ async function main() {
   const pageSummary = await auditPages(DIST_DIR, errors);
   const lineCounts = await auditRepoHygiene(ROOT_DIR, errors);
 
-  console.log('=== Phase 5 Technical SEO Audit ===');
+  console.log('=== Technical SEO Audit ===');
   console.log(`PNG assets verified: ${assetSummary.pngs.join(' | ')}`);
   console.log(
     `Sitemap verified: ${assetSummary.sitemapUrls} URL(s), 0 404 URLs, ${assetSummary.hreflangLinks} xhtml:link hreflang annotations (en/fa)`
@@ -29,7 +29,7 @@ async function main() {
     for (const err of errors) console.error(`  [FAIL] ${err}`);
     process.exit(1);
   }
-  console.log('\nSEO audit PASSED: 0 errors, exact zero-duplicate head/JSON-LD, lockfile & line budgets intact.');
+  console.log('\nSEO audit PASSED: 0 errors, exact zero-duplicate head/JSON-LD, exact-pinned versions & line budgets intact.');
 }
 
 main().catch((err) => {

@@ -15,6 +15,7 @@ Source repository for the bilingual English (`/`) and Persian (`/fa/`) documenta
 | Telegram Uploader Bot — Telegram Serverless | [English](https://azipa.github.io/projects/telegram-uploader-bot/) | [فارسی](https://azipa.github.io/fa/projects/telegram-uploader-bot/) | [AZiPA/telegram-uploader-bot](https://github.com/AZiPA/telegram-uploader-bot) |
 | Telegram Uploader Bot — Cloudflare Workers | [English](https://azipa.github.io/projects/telegram-uploader-bot-cloudflare/) | [فارسی](https://azipa.github.io/fa/projects/telegram-uploader-bot-cloudflare/) | [AZiPA/telegram-uploader-bot-cloudflare](https://github.com/AZiPA/telegram-uploader-bot-cloudflare) |
 | Telegram Widget Bot | [English](https://azipa.github.io/projects/telegram-widget-bot/) | [فارسی](https://azipa.github.io/fa/projects/telegram-widget-bot/) | [AZiPA/telegram-widget-bot](https://github.com/AZiPA/telegram-widget-bot) |
+| Muse Telegram Bridge | [English](https://azipa.github.io/projects/muse-telegram-bridge/) | [فارسی](https://azipa.github.io/fa/projects/muse-telegram-bridge/) | [AZiPA/muse-telegram-bridge](https://github.com/AZiPA/muse-telegram-bridge) |
 
 ## Local Development & Verification
 
