@@ -21,7 +21,7 @@ Source repository for the bilingual English (`/`) and Persian (`/fa/`) documenta
 Dependencies in `package.json` are exact-pinned; `package-lock.json` is kept local-only while GitHub Actions CI installs directly from `package.json`.
 
 ```bash
-npm install                              # Install dependencies locally (Node >= 22.22.0 / .nvmrc: 26)
+npm install                              # Install dependencies locally (Node >= 26.14.0 / .nvmrc: 26.14.0)
 npm run dev                              # Start local Astro + Starlight dev server
 npm run validate                         # Run frontmatter, parity, and Persian text checks
 npm run build                            # Validate, run astro check, build, and verify all links
