@@ -35,7 +35,7 @@ const en = {
     lead: 'Independent software engineer building focused open-source automation tools, deterministic validation pipelines, and canonical bilingual documentation.',
     focusHeading: 'Core Focus Areas',
     focusItems: [
-      'Workflow automation and bot orchestration in TypeScript and Node.js',
+      'Workflow automation, bot orchestration, and messaging bridges in TypeScript, Node.js, and Bun',
       'Self-contained, accessible bilingual (English / Persian RTL) documentation systems',
       'Build-time validation, schema safety, and zero-bloat web architecture',
     ] as readonly string[],
@@ -89,7 +89,7 @@ const fa: LocaleUiCopy = {
     lead: 'مهندس نرم‌افزار مستقل با تمرکز بر توسعه ابزارهای خودکارسازی متن‌باز، پایپ‌لاین‌های اعتبارسنجی دقیق و مستندسازی فنی دوزبانه.',
     focusHeading: 'حوزه‌های اصلی فعالیت',
     focusItems: [
-      'خودکارسازی جریان‌های کاری و ربات‌های پیام‌رسان با TypeScript و Node.js',
+      'خودکارسازی جریان‌های کاری، ربات‌ها و پل‌های پیام‌رسان با TypeScript، Node.js و Bun',
       'طراحی سامانه‌های مستندات دوزبانه (انگلیسی و فارسی راست‌به‌چپ) مستقل و دسترس‌پذیر',
       'اعتبارسنجی زمان ساخت، امنیت اسکیما و معماری وب کم‌حجم بدون وابستگی اضافه',
     ],
