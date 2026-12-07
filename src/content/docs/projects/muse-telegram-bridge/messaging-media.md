@@ -1,6 +1,6 @@
 ---
 title: Rich Messages, Media & Tools
-description: Three-bucket outbound Markdown delivery, RTL detection, export buttons, 8 inbound media kinds, atomic album coalescing, and reply CLI embeds for Muse.
+description: Three-bucket Markdown delivery, RTL detection, 8 inbound media kinds, album coalescing, reply.ts embeds, TOOLS.local.md overrides, and worker contract.
 ---
 
 **Muse Telegram Bridge** buffers each complete Markdown reply from `stdin`, detects text direction automatically, selects the best Telegram delivery strategy across a three-bucket fallback ladder, attaches optional archive-backed export buttons, and handles bidirectional media—including atomic multi-photo albums and inline Rich Markdown embeds.
@@ -126,20 +126,53 @@ Location preview:
 EOF
 ```
 
-## On-Demand VM Media Runbook (`TOOLS.md`)
+## Worker Tools (`TOOLS.md`) & Local Override Policy
 
-`TOOLS.md` documents ready-to-use inspection recipes for woken Muse workers when users send video, audio, or PDF documents:
+`ts/TOOLS.md` documents ready-to-use inspection recipes for woken Muse workers when users send video, audio, or PDF documents:
 
 - **`ffprobe`** — Inspect codecs, durations, stream counts, and dimensions before processing.
 - **`ffmpeg`** — Extract video keyframes or convert audio/video formats for inspection.
 - **`pdftoppm`** — Render PDF pages into raster images when page visuals matter.
 - **Scratch convention:** Write all intermediate artifacts under `state/scratch/<update_id>/` and remove the scratch directory once the reply completes.
 
-:::note[No Token Streaming or Local STT]
-Because `reply.ts` must evaluate full message length (`4096` / `32768`) and resolve `--embed` references before hitting the Bot API, replies are never streamed token-by-token. Voice notes are delivered to Muse as raw downloaded files without local `whisper` transcription.
+### Release-Managed `ts/TOOLS.md` vs. Upgrade-Safe `../TOOLS.local.md`
+
+| File | Managed By | Upgrade Behavior | Precedence & Packaging |
+| --- | --- | --- | --- |
+| `~/workspace/telegram-bridge/ts/TOOLS.md` | Release archive (`v0.7.1`) | **Overwritten** by `scripts/setup.sh` on every upgrade—never edit it locally. | Default tool recipes bundled in the repository. |
+| `~/workspace/telegram-bridge/TOOLS.local.md` | Operator (`../TOOLS.local.md`) | **Preserved** across all upgrades alongside `../bridge.env`. | **Takes precedence** over `ts/TOOLS.md` on any conflict; gitignored and blocked by release CI. |
+
+Place host-specific VM workflows—such as a locally installed `whisper-cli` speech-to-text command—inside `~/workspace/telegram-bridge/TOOLS.local.md` so upgrades replace `ts/TOOLS.md` cleanly without discarding your local instructions.
+
+:::note[No Token Streaming or Bundled Local STT]
+Because `reply.ts` must evaluate full message length (`4096` / `32768`) and resolve `--embed` references before hitting the Bot API, replies are never streamed token-by-token. Voice notes are delivered to Muse as raw downloaded files without a bundled `whisper` engine (you may wire your own VM-local STT recipe via `../TOOLS.local.md`).
 :::
+
+## Woken Worker Contract (`prompts/worker-prompt.md`)
+
+In `v0.7.1`, `ts/prompts/worker-prompt.md` is the canonical prompt registered for the 5-second `telegram-fallback` side-chat worker hook. It defines strict execution rules for both message wakes and operational alerts:
+
+- **Normal wakes:** Receive `update_id` from the hook supervisor, load `state/inbox/<update_id>.json`, inspect relevant media using `ts/TOOLS.md` / `../TOOLS.local.md`, and deliver the final answer through `src/cli/reply.ts --update-id <id>`.
+- **Alert wakes:** Handle supervisor fault signals—specifically `dead_letter: true` (an item exceeded `attempts > 3` and moved to `state/dead/<update_id>.json`) and `daemon_down: true` (the Model B daemon stopped or failed health checks)—so the owner is notified clearly without treating alerts as ordinary user chat turns.
+- **Fast-path defaults for heavy media:**
+  - **Large photo albums (`media.length > 4`):** Inspect the **first 3–4 images** first on the fast path before pulling additional images on demand.
+  - **Large PDFs:** Use **selective page reads** rather than rendering or reading every page upfront.
+  - **Early ack reaction:** For heavy or long-running tasks, send a parallel `--react-only 👍` reaction via `reply.ts` (leaving `state/inbox/` and `state/claims/` untouched until full reply delivery).
+- **Strict scratch cleanup:** Keep temporary extracted frames, rendered PDF pages, and converted audio strictly inside `state/scratch/<update_id>/`, and delete that directory once the turn completes.
+- **Timing telemetry (`state/timing.jsonl`):** Append one compact JSON object per worker wake capturing lifecycle timestamps and history path:
+
+| Field | Role in `state/timing.jsonl` |
+| --- | --- |
+| `update_id` | Target inbound update identifier processed by the worker. |
+| `t_worker_start` | Timestamp recorded when the woken worker begins execution. |
+| `t_history_read` | Timestamp recorded after reading conversation history. |
+| `t_reply_sent` | Timestamp recorded immediately after `reply.ts` finishes sending the reply. |
+| `t_worker_end` | Timestamp recorded as the worker completes cleanup and finishes the turn. |
+| `history_path` | Path of the history source consulted during the wake. |
+
+For the worker's prompt-injection boundary and `state/worker-prompt.sha256` sync guarantees, see [Security & Operations](/projects/muse-telegram-bridge/security-operations/).
 
 ## Next Steps
 
 - [Commands & Configuration](/projects/muse-telegram-bridge/commands-config/) — Tune `richMessagesEnabled`, `maxChunkLength`, `mdButtonMinChars`, `mediaGroupWindowMs`, and all other runtime keys.
-- [Security & Operations](/projects/muse-telegram-bridge/security-operations/) — See inbound download caps (`20 MB` / `60s`), outbound file guard (`50 MB` & `.env` blocks), duplicate-delivery tradeoffs, and dual-store media pruning.
+- [Security & Operations](/projects/muse-telegram-bridge/security-operations/) — See onboarding safety, worker prompt-injection boundary, inbound/outbound file guards, upgrade & CI guardrails, and dual-store media pruning.

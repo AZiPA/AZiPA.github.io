@@ -1,9 +1,9 @@
 ---
 title: Muse Telegram Bridge
-description: Overview and hybrid architecture of Muse Telegram Bridge, a self-hosted TypeScript, Bun, and grammY adapter bringing Telegram messaging to Muse.
+description: Overview and hybrid architecture of Muse Telegram Bridge v0.7.1, a self-hosted TypeScript, Bun, and grammY adapter bringing Telegram messaging to Muse.
 ---
 
-**Muse Telegram Bridge** ([AZiPA/muse-telegram-bridge](https://github.com/AZiPA/muse-telegram-bridge)) is a self-hosted **Telegram Messaging Channel** bridge for **Muse**, bringing full Telegram messaging support alongside Muse's built-in WhatsApp Messaging Channel. Released initially at `v0.7.0` under the `MPL-2.0` license, it runs on **Bun `1.4.4`** with **TypeScript `^5.9.3`** (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`), **`grammy ^1.48.0`** (`@grammyjs/types@5.2.0`), and Linux **Ubuntu 24.04** Bash operational scripts (`"type": "module"`).
+**Muse Telegram Bridge** ([AZiPA/muse-telegram-bridge](https://github.com/AZiPA/muse-telegram-bridge)) is a self-hosted **Telegram Messaging Channel** bridge for **Muse**, bringing full Telegram messaging support alongside Muse's built-in WhatsApp Messaging Channel. Now at **`v0.7.1`** under the `MPL-2.0` license, it runs on **Bun `1.4.4`** with **TypeScript `^5.9.3`** (`strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`), **`grammy ^1.48.0`** (`@grammyjs/types@5.2.0`), and Linux **Ubuntu 24.04** Bash operational scripts (`"type": "module"`).
 
 Rather than embedding an HTTP server, webhook listener, or database, the bridge acts as an out-of-process, **filesystem-queued adapter**. Inbound updates land atomically on disk, Muse's external hook supervisor wakes a worker with lease tracking, and completed Markdown replies ship back to Telegram through a dedicated outbound CLI (`src/cli/reply.ts`).
 
@@ -30,8 +30,18 @@ The runtime combines two polling modes sharing a single exclusive lock (`../stat
 | **Hook Supervisor** | `scripts/telegram-fallback.sh` | Deployed to `~/hooks/scripts/telegram-fallback.sh` and invoked periodically by Muse's external hook runner (`$HATCH_HOOK_RUNTIME` provides `silent`, `wake`, and `log`). Acquires `flock -n ../state/hook.lock` (FD `200`), checks daemon heartbeat (`daemonStaleHeartbeatSeconds=90`, stopping stale daemons via `stop-daemon.sh`), restarts stopped daemons when desired, cleans orphan claims, writes claim leases to `../state/claims/<update_id>.json` (`claimTtlSeconds=300`), dead-letters items exceeding `attempts > 3` to `../state/dead/<update_id>.json`, and calls `wake` for the lowest pending `update_id` (enforcing `sequentialWake`). |
 | **Outbound Reply CLI** | `src/cli/reply.ts` | Reads a complete UTF-8 Markdown reply from `stdin` (`--update-id <id>`, plus optional `--embed`, `--file`, `--media-type`, `--caption`, `--react`, `--react-only`). Deletes `state/inbox/<id>.json` and `state/claims/<id>.json` only after complete delivery, printing structured JSON to `stdout`. |
 
+### Installer, Worker Runbook & Local Overrides (`v0.7.1`)
+
+Alongside the runtime pipeline, `v0.7.1` bundles dedicated onboarding and worker-contract assets:
+
+| Asset | Ownership / Path | Purpose |
+| --- | --- | --- |
+| **Local Installer & Upgrader** | `scripts/setup.sh` | Idempotent installer and upgrader providing allowlisted file sync, pre-flight `bash -n` checks, a full verification gate before touching the hook script, `.bak.<UTC>` hook backups, crash-safe prompt digest checks, and a 12-key `KEY=value` summary. |
+| **Worker Runbook Prompt** | `prompts/worker-prompt.md` | Release-managed prompt registered on the 5-second `telegram-fallback` side-chat hook. Defines normal and alert wake handling, fast-path media inspection rules, prompt-injection boundaries, scratch cleanup, and `state/timing.jsonl` telemetry. |
+| **Local Tool Override** | `../TOOLS.local.md` | Optional upgrade-safe operator file stored alongside `../bridge.env` for personal VM recipes (such as local `whisper-cli` STT). Survives upgrades, is blocked from release archives, and overrides `ts/TOOLS.md` on any conflict. |
+
 :::tip[On-Demand Worker Media Inspection]
-Woken Muse workers can inspect `state/inbox/<update_id>.json` and follow `TOOLS.md` to run `ffprobe`, `ffmpeg`, or `pdftoppm` against downloaded media inside temporary per-update scratch folders (`state/scratch/<update_id>/`).
+Woken Muse workers follow `prompts/worker-prompt.md` to read `state/inbox/<update_id>.json` and consult `ts/TOOLS.md` (plus any local overrides in `../TOOLS.local.md`) to run `ffprobe`, `ffmpeg`, or `pdftoppm` against downloaded media inside temporary per-update scratch folders (`state/scratch/<update_id>/`).
 :::
 
 ## Codebase & Capability Snapshot
@@ -58,7 +68,7 @@ To stay compact, auditable, and easy to self-host on a single Ubuntu VM, the fol
 
 ## Next Steps
 
-- [Installation & Deployment](/projects/muse-telegram-bridge/setup/) — Prerequisites, verified tarball or `rsync` deployment, `../bridge.env` setup, Acceptance Test #1, and daemon management.
-- [Rich Messages, Media & Tools](/projects/muse-telegram-bridge/messaging-media/) — Three-bucket outbound delivery ladder, `is_rtl` detection, inbound media & album coalescing, `reply.ts` flags, and `TOOLS.md` scratch workflows.
+- [Installation & Deployment](/projects/muse-telegram-bridge/setup/) — `v0.7.1` Muse-first onboarding prompts, install methods A, C, and B, `scripts/setup.sh` flags and 12-key output, credential safety, Acceptance Test #1, and daemon scripts.
+- [Rich Messages, Media & Tools](/projects/muse-telegram-bridge/messaging-media/) — Three-bucket outbound delivery ladder, `is_rtl` detection, inbound media & album coalescing, `reply.ts` flags, `../TOOLS.local.md` overrides, and `prompts/worker-prompt.md` contract.
 - [Commands & Configuration](/projects/muse-telegram-bridge/commands-config/) — All `12` `/bridge` subcommands, `2` inline callbacks, credential variables, and all `26` runtime configuration keys.
-- [Security & Operations](/projects/muse-telegram-bridge/security-operations/) — Single-owner allowlist, fail-closed `bridge.env`, atomic I/O, outbound file guard scope, dead-letter recovery, backoff rules, and media pruning.
+- [Security & Operations](/projects/muse-telegram-bridge/security-operations/) — Single-owner allowlist, fail-closed `bridge.env`, onboarding hygiene, worker prompt-injection boundary, upgrade and CI guardrails, dead-letter recovery, and media pruning.

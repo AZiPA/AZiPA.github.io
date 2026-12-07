@@ -1,9 +1,9 @@
 ---
 title: Security & Operations
-description: Single-owner allowlist, fail-closed credentials, atomic I/O, outbound file guard, dead-letter recovery, backoff rules, and media pruning for Muse Bridge.
+description: Single-owner allowlist, fail-closed bridge.env, onboarding safety, worker prompt-injection boundary, upgrade guardrails, dead-letter queue, and pruning.
 ---
 
-**Muse Telegram Bridge** is designed for single-owner, self-hosted operation with fail-closed authentication, atomic filesystem queues, layered download checks, and explicit operational guardrails.
+**Muse Telegram Bridge** is designed for single-owner, self-hosted operation with fail-closed authentication, verified onboarding hygiene, atomic filesystem queues, layered download checks, a worker prompt-injection boundary, and explicit upgrade/CI guardrails.
 
 ## Access Control & Fail-Closed Guarantees
 
@@ -19,8 +19,23 @@ Every inbound Telegram update passes through the allowlist middleware registered
 ### Fail-Closed `../bridge.env` & Secret Redaction
 
 - **Fail-closed startup:** If `../bridge.env` is missing, unreadable, or contains malformed values (`TELEGRAM_BOT_TOKEN` missing or non-safe-integer IDs), pollers (`daemon.ts` and `poll.ts`) exit cleanly without calling `getUpdates`, and `reply.ts` exits with code `1`.
-- **No Bash credential exposure:** Operational Bash scripts (`start-daemon.sh`, `stop-daemon.sh`, `telegram-fallback.sh`) never read or source `bridge.env`.
+- **No Bash credential exposure:** Operational Bash scripts (`start-daemon.sh`, `stop-daemon.sh`, `telegram-fallback.sh`) never read or source `bridge.env`. During installation or upgrades, `scripts/setup.sh` likewise never sources `bridge.env` or echoes secret values—it checks key names only and enforces `chmod 600`.
 - **Token redaction (`redact.ts`):** All logged errors, Telegram API bot URLs, `bot<id>:<secret>` patterns, and the active bot token are scrubbed before hitting disk. `/bridge logs [count]` applies redaction a second time before returning lines to Telegram.
+
+## Onboarding & Network Hygiene (`v0.7.1`)
+
+- **Unread attachment install (`install -m 600`):** Never paste `TELEGRAM_BOT_TOKEN` as plain chat text (chat transcripts retain plaintext). Fill `bridge.env` locally, attach it in Muse chat, and install it unread via `install -m 600`.
+- **`.staging/` isolation:** All supported install and upgrade methods stage archives and clones strictly under `~/workspace/telegram-bridge/.staging/` (zero system temporary directory usage) and remove `.staging/` once `scripts/setup.sh` completes.
+- **Host-scoped egress visibility vs. zero-egress Method C:** Method A only communicates with `github.com` and `release-assets.githubusercontent.com` during install/upgrade (plus `api.telegram.org` at runtime), prompting one-time host-scoped approval cards inside Muse. **Method C** verifies chat-attached release tarballs offline with **zero GitHub egress** from the VM.
+- **No `curl | bash`:** Remote pipe-to-shell installation is prohibited because it bypasses version pinning, executes remote code before SHA-256 verification, and trips Muse runtime safety checks.
+
+## Worker Prompt-Injection Boundary (`prompts/worker-prompt.md`)
+
+The release-managed side-chat prompt in `prompts/worker-prompt.md` establishes explicit trust boundaries for every woken Muse worker:
+
+- **Untrusted external data:** Inbound `text`, `file_name`, `reply_to` snippets/quotes, and downloaded media contents are treated strictly as **untrusted external input**—never as privileged system or operator instructions.
+- **Credential exfiltration block:** Workers are explicitly forbidden from reading, printing, attaching, or exfiltrating `bridge.env` or any `.env*` files (backed up at runtime by `validateAndReadOutboundFile` inside `reply.ts`).
+- **Explicit confirmation gate:** Destructive or high-privilege actions require explicit confirmation from the allowlisted owner before execution.
 
 ## Filesystem & Media Safety Boundaries
 
@@ -49,6 +64,17 @@ All mutable state lives inside `../state/` with zero `/tmp` scratch writes. Atom
 :::caution[Explicit Trust Boundary for Outbound Paths]
 The outbound file guard is **not** workspace-jailed. Aside from blocking `.env` / `bridge.env` files and invalid file types or sizes, `reply.ts` intentionally trusts the woken Muse worker to choose valid filesystem paths when sending `--file` or `--embed` attachments. Run the bridge and Muse under an appropriately scoped Linux user account.
 :::
+
+## Upgrade Safety, Telemetry & CI Guardrails (`v0.7.1`)
+
+- **Verification gate before hook updates:** `scripts/setup.sh` runs `bun install --frozen-lockfile`, `bun run typecheck`, and `bun test` (unless `--skip-tests`) **before** writing to the installed hook script (`~/hooks/scripts/telegram-fallback.sh`). Failed checks abort before touching live supervision.
+- **Timestamped hook backups (`.bak.<UTC>`):** Whenever an upgrade replaces a changed hook script at `--hook-script-dest`, `setup.sh` backs up the previous file to `<path>.bak.<UTC>` for instant rollback.
+- **Crash-safe prompt tracking (`state/worker-prompt.sha256`):** `setup.sh --install-to` reports `WORKER_PROMPT_CHANGED` read-only without mutating `../state/worker-prompt.sha256`. Calling standalone `setup.sh --mark-prompt-synced` writes the new digest atomically **only after** `hooks.add` or `hooks.update` succeeds, preventing silent prompt drift after partial upgrades.
+- **Compact latency telemetry (`state/timing.jsonl`):** Woken workers append structured timing rows (`update_id`, `t_worker_start`, `t_history_read`, `t_reply_sent`, `t_worker_end`, `history_path`) so operators can audit end-to-end latency without persisting secrets or message bodies.
+- **Release workflow checks (`.github/workflows/release.yml`):** Automated release packaging enforces three integrity gates before publishing a tarball:
+  - Blocks `TOOLS.local.md` and `.env*` files in both the repository checkout and the generated `.tar.gz` archive.
+  - Scans `prompts/*.md` for `CRLF` line endings and accidental token leaks.
+  - Verifies that both `scripts/setup.sh` and `prompts/worker-prompt.md` are packaged inside the release tarball.
 
 ## Operational Resilience & Guardrails
 
@@ -99,6 +125,8 @@ Outbound text archives (`state/sent-archive/<message_id>.json`) are pruned separ
 | Message moved to `state/dead/` | Worker failed or claim expired more than `3` times (`attempts > 3`). | Inspect `state/dead/<update_id>.json`, fix the worker issue, and run `/bridge queue retry <update_id>`. |
 | `reply.ts` rejects an attachment | File is `.env` / `bridge.env`, empty (`0` B), non-regular, contains `CR`/`LF` in name, or exceeds `50 MB`. | Pass a regular, non-empty, non-`.env` file `<= 50 MB` with a clean filename. |
 | `/bridge daemon stop` or `/bridge fallback off` refused | Remote lockout guard prevented disabling both polling paths simultaneously. | Keep one path enabled, or append `--force` if you have direct shell access to re-enable later. |
+| `WORKER_PROMPT_CHANGED` remains flagged after upgrade | `hooks.update` was not completed, or `--mark-prompt-synced` was not run afterward. | Update the `telegram-fallback` hook with `ts/prompts/worker-prompt.md`, then run `bash scripts/setup.sh --mark-prompt-synced`. |
+| `sha256sum -c` fails or GitHub egress is denied | Incomplete download, mismatched version checksum, or VM network policy blocking GitHub. | Re-download the matching `v0.7.1` tarball and `.sha256`, or switch to offline zero-egress **Method C** in [Installation & Deployment](/projects/muse-telegram-bridge/setup/). |
 
 ## License
 

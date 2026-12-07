@@ -1,9 +1,9 @@
 ---
 title: پل تلگرام Muse
-description: معرفی و معماری ترکیبی پل تلگرام Muse، آداپتور خودمیزبان با TypeScript، Bun و grammY برای افزودن کانال پیام‌رسانی تلگرام به Muse با صف فایل اتمی.
+description: معرفی و معماری ترکیبی پل تلگرام Muse نسخه v0.7.1، آداپتور خودمیزبان با TypeScript، Bun و grammY برای افزودن کانال تلگرام به Muse با صف فایل اتمی.
 ---
 
-**پل تلگرام Muse** ([AZiPA/muse-telegram-bridge](https://github.com/AZiPA/muse-telegram-bridge)) یک پل خودمیزبان برای **کانال پیام‌رسانی تلگرام (Telegram Messaging Channel)** در **Muse** است که پشتیبانی کامل از تلگرام را در کنار کانال پیام‌رسانی داخلی واتس‌اپ Muse فراهم می‌کند. این پروژه در نسخه اولیه `v0.7.0` تحت مجوز `MPL-2.0` منتشر شده و بر پایه **Bun `1.4.4`**، **TypeScript `^5.9.3`** (`strict`، `noUncheckedIndexedAccess`، `exactOptionalPropertyTypes`)، کتابخانه **`grammy ^1.48.0`** (`@grammyjs/types@5.2.0`) و اسکریپت‌های عملیاتی Bash روی **Ubuntu 24.04** (`"type": "module"`) اجرا می‌شود.
+**پل تلگرام Muse** ([AZiPA/muse-telegram-bridge](https://github.com/AZiPA/muse-telegram-bridge)) یک پل خودمیزبان برای **کانال پیام‌رسانی تلگرام (Telegram Messaging Channel)** در **Muse** است که پشتیبانی کامل از تلگرام را در کنار کانال پیام‌رسانی داخلی واتس‌اپ Muse فراهم می‌کند. این پروژه اکنون در نسخه **`v0.7.1`** تحت مجوز `MPL-2.0` منتشر شده و بر پایه **Bun `1.4.4`**، **TypeScript `^5.9.3`** (`strict`، `noUncheckedIndexedAccess`، `exactOptionalPropertyTypes`)، کتابخانه **`grammy ^1.48.0`** (`@grammyjs/types@5.2.0`) و اسکریپت‌های عملیاتی Bash روی **Ubuntu 24.04** (`"type": "module"`) اجرا می‌شود.
 
 به جای پیاده‌سازی سرور HTTP، وب‌هوک یا دیتابیس، این پل به عنوان یک **آداپتور خارج از فرآیند با صف فایل (filesystem-queued adapter)** عمل می‌کند. آپدیت‌های ورودی به صورت اتمی روی دیسک ذخیره می‌شوند، ناظر هوک خارجی Muse ورکر را با سازوکار اجاره (claim lease) بیدار می‌کند و پاسخ‌های کامل Markdown از طریق ابزار خط‌فرمان اختصاصی خروجی (`src/cli/reply.ts`) به تلگرام ارسال می‌شوند.
 
@@ -30,8 +30,18 @@ flowchart LR
 | **ناظر هوک (Hook Supervisor)** | `scripts/telegram-fallback.sh` | در مسیر `~/hooks/scripts/telegram-fallback.sh` مستقر شده و به صورت دوره‌ای توسط اجراکننده هوک خارجی Muse فراخوانی می‌شود (`$HATCH_HOOK_RUNTIME` توابع `silent`، `wake` و `log` را ارائه می‌دهد). قفل `flock -n ../state/hook.lock` (FD `200`) را می‌گیرد، ضربان دیمن را بررسی می‌کند (`daemonStaleHeartbeatSeconds=90` و توقف دیمن راکد با `stop-daemon.sh`)، دیمن متوقف‌شده را در صورت فعال بودن راه‌اندازی مجدد می‌کند، قفل‌های claim یتیم را پاک می‌سازد، اجاره‌ها را در `../state/claims/<update_id>.json` می‌نویسد (`claimTtlSeconds=300`)، آیتم‌های با `attempts > 3` را به `../state/dead/<update_id>.json` منتقل می‌کند و برای کوچک‌ترین `update_id` منتظر تابع `wake` را صدا می‌زند (با اعمال `sequentialWake`). |
 | **ابزار خط‌فرمان پاسخ خروجی** | `src/cli/reply.ts` | پاسخ کامل UTF-8 Markdown را از `stdin` می‌خواند (`--update-id <id>` همراه با پرچم‌های اختیاری `--embed`، `--file`، `--media-type`، `--caption`، `--react` و `--react-only`). تنها پس از تحویل کامل، فایل‌های `state/inbox/<id>.json` و `state/claims/<id>.json` را حذف کرده و خروجی JSON ساخت‌یافته روی `stdout` چاپ می‌کند. |
 
+### نصاب محلی، دفترچه ورکر و بازنویسی ابزارها (`v0.7.1`)
+
+در کنار پایپ‌لاین زمان اجرا، نسخه `v0.7.1` فایل‌های عملیاتی اختصاصی برای نصب و قرارداد ورکر ارائه می‌دهد:
+
+| مؤلفه | مالکیت / مسیر | کاربرد |
+| --- | --- | --- |
+| **نصاب و ارتقادهنده محلی** | `scripts/setup.sh` | اسکریپت idempotent برای نصب و ارتقا با همگام‌سازی مبتنی بر فهرست مجاز، بررسی‌های پیش‌ازاجرای `bash -n`، دروازه راستی‌آزمایی کامل پیش از تغییر اسکریپت هوک، پشتیبان‌گیری `.bak.<UTC>` از هوک، مقایسه ایمن خلاصه پرامپت و گزارش ۱۲کلیدی `KEY=value`. |
+| **پرامپت دفترچه ورکر** | `prompts/worker-prompt.md` | پرامپت مدیریت‌شده توسط نسخه که روی هوک ۵ثانیه‌ای `telegram-fallback` ثبت می‌شود. مدیریت بیدارسازی‌های عادی و هشدار، قوانین مسیر سریع رسانه، مرزهای تزریق پرامپت، پاک‌سازی فضای موقت و تله‌متری `state/timing.jsonl` را تعریف می‌کند. |
+| **بازنویسی محلی ابزارها** | `../TOOLS.local.md` | فایل اختیاری و ایمن در برابر ارتقا در کنار `../bridge.env` برای دستورالعمل‌های شخصی VM (مانند تبدیل گفتار به متن محلی با `whisper-cli`). در ارتقاها حفظ می‌شود، در آرشیوهای انتشار مسدود است و در صورت تعارض بر `ts/TOOLS.md` اولویت دارد. |
+
 :::tip[بازبینی درخواستی رسانه توسط ورکر]
-ورکرهای بیدارشده Muse می‌توانند `state/inbox/<update_id>.json` را بخوانند و طبق راهنمای `TOOLS.md` ابزارهای `ffprobe`، `ffmpeg` یا `pdftoppm` را روی رسانه‌های دانلودشده درون پوشه موقت هر آپدیت (`state/scratch/<update_id>/`) اجرا کنند.
+ورکرهای بیدارشده Muse طبق `prompts/worker-prompt.md` فایل `state/inbox/<update_id>.json` را می‌خوانند و با مراجعه به `ts/TOOLS.md` (و هرگونه بازنویسی محلی در `../TOOLS.local.md`) ابزارهای `ffprobe`، `ffmpeg` یا `pdftoppm` را روی رسانه‌های دانلودشده درون پوشه موقت هر آپدیت (`state/scratch/<update_id>/`) اجرا می‌کنند.
 :::
 
 ## نمای کلی کد منبع و قابلیت‌ها
@@ -58,7 +68,7 @@ flowchart LR
 
 ## گام‌های بعدی
 
-- [نصب و راه‌اندازی](/fa/projects/muse-telegram-bridge/setup/) — پیش‌نیازها، نصب از آرشیو تاییدشده یا `rsync`، تنظیم `../bridge.env`، آزمون پذیرش شماره ۱ و مدیریت دیمن.
-- [پیام‌های غنی، رسانه و ابزارها](/fa/projects/muse-telegram-bridge/messaging-media/) — نردبان تحویل سه‌سطحی، تشخیص `is_rtl`، رسانه ورودی و تجمیع آلبوم، پرچم‌های `reply.ts` و گردش‌کار موقت `TOOLS.md`.
+- [نصب و راه‌اندازی](/fa/projects/muse-telegram-bridge/setup/) — پرامپت‌های نصب `v0.7.1` برای Muse، روش‌های نصب A، C و B، پرچم‌ها و خروجی ۱۲کلیدی `scripts/setup.sh`، امنیت اعتبارنامه، آزمون پذیرش شماره ۱ و اسکریپت‌های دیمن.
+- [پیام‌های غنی، رسانه و ابزارها](/fa/projects/muse-telegram-bridge/messaging-media/) — نردبان تحویل سه‌سطحی، تشخیص `is_rtl`، رسانه ورودی و تجمیع آلبوم، پرچم‌های `reply.ts`، بازنویسی `../TOOLS.local.md` و قرارداد `prompts/worker-prompt.md`.
 - [دستورها و تنظیمات اجرایی](/fa/projects/muse-telegram-bridge/commands-config/) — هر `12` زیردستور `/bridge`، `2` کالبک درون‌خطی، متغیرهای اعتبارنامه و هر `26` کلید پیکربندی زمان اجرا.
-- [امنیت، نگهداری و عیب‌یابی](/fa/projects/muse-telegram-bridge/security-operations/) — فهرست مجاز تک‌مالک، خواندن fail-closed فایل `bridge.env`، ورودی/خروجی اتمی، دامنه گارد فایل خروجی، بازیابی صف خطا، قوانین عقب‌نشینی و هرس رسانه.
+- [امنیت، نگهداری و عیب‌یابی](/fa/projects/muse-telegram-bridge/security-operations/) — فهرست مجاز تک‌مالک، خواندن fail-closed فایل `bridge.env`، بهداشت نصب، مرز تزریق پرامپت ورکر، محافظ‌های ارتقا و CI، بازیابی صف خطا و هرس رسانه.
